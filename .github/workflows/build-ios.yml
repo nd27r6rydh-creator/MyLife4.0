@@ -1,0 +1,40 @@
+name: Compila app iPhone
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Scarica sorgenti
+        uses: actions/checkout@v4
+      - name: Verifica modelli e archivio
+        run: |
+          set -euo pipefail
+          swiftc Life2027Biaso/Models.swift Tests/ModelSmoke.swift -o "$RUNNER_TEMP/model-smoke"
+          "$RUNNER_TEMP/model-smoke"
+      - name: Compila app SwiftUI
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project Life2027Biaso.xcodeproj -scheme Life2027Biaso -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/life-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
+      - name: Prepara IPA per AltStore
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/life-build/Build/Products/Release-iphoneos/Life2027Biaso.app"
+          test -f "$APP/Info.plist"
+          test -f "$APP/Life2027Biaso"
+          mkdir -p "$RUNNER_TEMP/package/Payload"
+          ditto "$APP" "$RUNNER_TEMP/package/Payload/Life2027Biaso.app"
+          cd "$RUNNER_TEMP/package"
+          zip -qry "$GITHUB_WORKSPACE/Life2027Biaso.ipa" Payload
+          unzip -t "$GITHUB_WORKSPACE/Life2027Biaso.ipa"
+      - name: Scarica IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Life2027Biaso-iOS
+          path: Life2027Biaso.ipa
+          retention-days: 7
+          if-no-files-found: error
